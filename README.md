@@ -1,30 +1,47 @@
-# Talkin MySQL MCP Server
+# MySQL MCP Server
 
-本地 Go MCP 服务，供本机 Codex 查询 Talkin 的测试库和线上只读库。服务默认通过 `internal/config/config.yaml` 连接数据库，并通过 stdio 提供工具调用。使用 Go 官方 MCP SDK。
+通过 stdio 为 Codex 等 MCP 客户端提供 MySQL 工具。可以连接本地或远程 MySQL 实例，列出数据库和表、查看字段结构，以及执行 SQL。
 
-## 配置
+## 配置 MySQL 连接
 
-复制 `internal/config/config.example.yaml` 为 `internal/config/config.yaml`，填写两套连接的 host、port、user 和 password；连接配置不需要指定默认 database。实际配置文件已加入 `.gitignore`。线上连接应使用数据库侧配置为只读权限的账号；MCP 服务不会额外限制 SQL 类型。也可以设置 `TALKIN_MCP_CONFIG` 指向其他 YAML 文件。
+复制 `internal/config/config.example.yaml` 为 `internal/config/config.yaml`，填写 `test` 和 `prod_readonly` 两套连接的 `host`、`port`、`user` 和 `password`。这两个连接名是当前版本的固定配置项，可以指向同一个 MySQL 实例，也可以指向不同的实例。调用工具时通过 `database` 参数指定实际库名。
 
-## 构建和启动
+实际配置文件已加入 `.gitignore`。可以通过环境变量 `TALKIN_MCP_CONFIG` 指定其他 YAML 文件。
+
+## 接入 Codex
+
+在项目目录构建：
 
 ```sh
-go mod download
-go build -o talkin-mysql-mcp-server .
-./talkin-mysql-mcp-server
+mkdir -p bin
+go build -o bin/mysql-mcp-server .
 ```
 
-Codex MCP 配置示例（将路径替换为本目录的绝对路径）：
+在 Codex 的 MCP 配置中添加以下内容，并将示例路径替换为项目的绝对路径：
 
 ```toml
-[mcp_servers.talkin_mysql]
-command = "/absolute/path/to/talkin-mysql-mcp-server/talkin-mysql-mcp-server"
-args = []
-cwd = "/absolute/path/to/talkin-mysql-mcp-server"
+[mcp_servers.mysql]
+command = "/absolute/path/to/mysql-mcp-server/bin/mysql-mcp-server"
+cwd = "/absolute/path/to/mysql-mcp-server"
 ```
 
-重启 Codex 后，先调用 `list_databases` 并传入 `connection`（`test` 或 `prod_readonly`）查看该连接账号可访问的数据库，再调用 `list_tables` 获取指定数据库中的表和视图。调用 `describe_table` 时传入 `connection`、`database` 和 `table`，查看字段类型、键、默认值及字段注释。调用 `query_database` 时传入 `connection`、实际的 `database` 名称和 SQL；默认最多返回 100 行，可设置 `limit`（最大 500 行），结果还限制在约 64 KiB，并通过 `truncated` 标明是否截断。
+重启 Codex 后即可调用以下工具。
 
-stdio 模式下普通日志写入 stderr，stdout 专用于 MCP 协议通信。
+| 工具 | 用途 |
+| --- | --- |
+| `list_databases` | 传入 `connection`，列出该账号可访问的数据库。 |
+| `list_tables` | 传入 `connection` 和 `database`，列出表和视图。 |
+| `describe_table` | 再传入 `table`，查看字段类型、键、默认值及注释。 |
+| `query_database` | 传入 `connection`、`database` 和 `sql`，执行 SQL。 |
 
-服务日志默认追加写入 `logs/talkin-mysql-mcp-server.log`，同时写入 stderr；日志文件权限为仅当前用户可读写。可以设置 `TALKIN_MCP_LOG` 修改日志文件路径。查询日志会记录 SQL 长度和 SHA-256 前缀用于关联，不记录 SQL 原文。
+`query_database` 默认最多返回 100 行，`limit` 可设为 1 到 500。结果还受约 64 KiB 的大小上限约束，触及上限时通过 `truncated` 标记截断。
+
+## 只读查询
+
+查询时可以设置 `read_only: true`。服务会先校验 SQL，再开启 MySQL 只读事务执行。此模式支持符合校验规则的单条 `SELECT` 或 `WITH ... SELECT`，会拒绝 SQL 注释、锁定读取和白名单之外的函数调用。
+
+省略 `read_only` 或设为 `false` 时，SQL 执行权限由数据库账号决定。为 `prod_readonly` 配置 MySQL 侧只读账号，即可让该连接始终受账号权限约束。
+
+## 日志
+
+stdout 用于 MCP 协议通信。日志写入 stderr 和 `logs/talkin-mysql-mcp-server.log`，可以通过 `TALKIN_MCP_LOG` 修改日志文件路径。查询日志只记录 SQL 长度和 SHA-256 前缀，不记录 SQL 原文。
