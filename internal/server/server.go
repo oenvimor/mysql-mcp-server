@@ -27,24 +27,24 @@ type DataSource interface {
 }
 
 type queryArgs struct {
-	Connection string `json:"connection" jsonschema:"configured connection: read_only or read_write"`
+	Connection string `json:"connection" jsonschema:"configured connection name, e.g. dev or prod"`
 	Database   string `json:"database" jsonschema:"MySQL database/schema to use, from list_databases"`
 	SQL        string `json:"sql" jsonschema:"SQL statement to execute"`
 	Limit      *int   `json:"limit,omitempty" jsonschema:"maximum rows to return; defaults to 100, maximum 500"`
 }
 
 type listDatabasesArgs struct {
-	Connection string `json:"connection" jsonschema:"configured connection: read_only or read_write"`
+	Connection string `json:"connection" jsonschema:"configured connection name, e.g. dev or prod"`
 }
 
 type describeTableArgs struct {
-	Connection string `json:"connection" jsonschema:"configured connection: read_only or read_write"`
+	Connection string `json:"connection" jsonschema:"configured connection name, e.g. dev or prod"`
 	Database   string `json:"database" jsonschema:"MySQL database/schema name"`
 	Table      string `json:"table" jsonschema:"table name to describe"`
 }
 
 type listTablesArgs struct {
-	Connection string `json:"connection" jsonschema:"configured connection: read_only or read_write"`
+	Connection string `json:"connection" jsonschema:"configured connection name, e.g. dev or prod"`
 	Database   string `json:"database" jsonschema:"MySQL database/schema name"`
 }
 
@@ -55,7 +55,7 @@ func New(source DataSource, logger *log.Logger) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "mysql-mcp-server", Version: "1.0.0"}, nil)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "list_databases",
-		Description: "列出指定连接账号可访问的 MySQL 数据库。connection 填已配置的 read_only 或 read_write。",
+		Description: "列出指定连接账号可访问的 MySQL 数据库。connection 填配置中的连接名（如 dev 或 prod）。",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args listDatabasesArgs) (*mcp.CallToolResult, any, error) {
 		started := time.Now()
@@ -74,7 +74,7 @@ func New(source DataSource, logger *log.Logger) *mcp.Server {
 	})
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "list_tables",
-		Description: "列出指定 MySQL 数据库中的表和视图名称、类型及表注释。connection 填已配置的 read_only 或 read_write，database 填实际数据库名。",
+		Description: "列出指定 MySQL 数据库中的表和视图名称、类型及表注释。connection 填配置中的连接名（如 dev 或 prod），database 填实际数据库名。",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args listTablesArgs) (*mcp.CallToolResult, any, error) {
 		started := time.Now()
@@ -99,7 +99,7 @@ func New(source DataSource, logger *log.Logger) *mcp.Server {
 	})
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "describe_table",
-		Description: "查看指定 MySQL 表的字段结构，包括字段类型、是否可空、键、默认值、额外属性和字段注释。connection 填已配置的 read_only 或 read_write，database 填实际数据库名。",
+		Description: "查看指定 MySQL 表的字段结构，包括字段类型、是否可空、键、默认值、额外属性和字段注释。connection 填配置中的连接名（如 dev 或 prod），database 填实际数据库名。",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args describeTableArgs) (*mcp.CallToolResult, any, error) {
 		started := time.Now()
@@ -128,7 +128,7 @@ func New(source DataSource, logger *log.Logger) *mcp.Server {
 	})
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "query_database",
-		Description: "在指定连接的 MySQL 数据库上执行 SQL。先用 list_databases 查询可访问的数据库；connection 填已配置的 read_only 或 read_write，database 填实际数据库名。默认最多返回 100 行，可用 limit 指定 1 到 500 行；结果还受约 64 KiB 大小上限约束，超出时会标记 truncated。执行模式由所选连接决定，支持 read_only 和 read_write。",
+		Description: "在指定连接的 MySQL 数据库上执行 SQL。先用 list_databases 查询可访问的数据库；connection 填配置中的连接名（如 dev 或 prod），database 填实际数据库名。默认最多返回 100 行，可用 limit 指定 1 到 500 行；结果还受约 64 KiB 大小上限约束，超出时会标记 truncated。执行模式由所选连接决定，支持 read_only 和 read_write。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args queryArgs) (*mcp.CallToolResult, any, error) {
 		started := time.Now()
 		if strings.TrimSpace(args.SQL) == "" {

@@ -15,10 +15,17 @@ func TestLoadConnectionModes(t *testing.T) {
 		want    map[string]Mode
 		wantErr string
 	}{
-		{"both modes", "  read_only" + fields + "  read_write" + fields,
+		{"named connections", "  dev" + fields + "    mode: read_write\n" +
+			"  prod" + fields + "    mode: read_only\n" +
+			"  analytics" + fields + "    mode: read_only\n",
+			map[string]Mode{"dev": ReadWrite, "prod": ReadOnly, "analytics": ReadOnly}, ""},
+		{"explicit mode takes precedence", "  read_write" + fields + "    mode: read_only\n",
+			map[string]Mode{"read_write": ReadOnly}, ""},
+		{"invalid explicit mode", "  dev" + fields + "    mode: write\n", nil, "unknown database mode"},
+		{"both legacy modes", "  read_only" + fields + "  read_write" + fields,
 			map[string]Mode{"read_only": ReadOnly, "read_write": ReadWrite}, ""},
 		{"one mode", "  read_write" + fields, map[string]Mode{"read_write": ReadWrite}, ""},
-		{"invalid mode", "  readwrite" + fields, nil, "unknown database mode"},
+		{"missing mode for named connection", "  readwrite" + fields, nil, "unknown database mode"},
 		{"incomplete connection", "  read_only: {}\n", nil, "is incomplete"},
 		{"no connections", "  {}\n", nil, "configure at least one"},
 	} {

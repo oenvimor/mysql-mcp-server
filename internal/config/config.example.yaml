@@ -1,11 +1,19 @@
 databases:
-  read_only:
+  prod:
+    mode: read_only
     host: db.example.com
     port: 3306
     user: reader
     password: change_me
-  read_write:
+  dev:
+    mode: read_write
     host: db.example.com
     port: 3306
     user: writer
+    password: change_me
+  local:
+    mode: read_write
+    host: 127.0.0.1
+    port: 3306
+    user: root
     password: change_me

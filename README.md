@@ -4,20 +4,27 @@
 
 ## 配置 MySQL 连接
 
-复制 `internal/config/config.example.yaml` 为 `internal/config/config.yaml`。每种模式可配置一个 MySQL 连接，只用一种模式时可以省略另一项。
+复制 `internal/config/config.example.yaml` 为 `internal/config/config.yaml`。在 `databases` 下为每个连接取名，并用 `mode` 指定其读写模式。同一种模式可以配置多个连接。
 
 ```yaml
 databases:
-  read_only:
+  prod:
+    mode: read_only
     host: db.example.com
     port: 3306
     user: reader
     password: change_me
+  dev:
+    mode: read_write
+    host: db.example.com
+    port: 3306
+    user: writer
+    password: change_me
 ```
 
-调用工具时，`connection` 填 `read_only` 或 `read_write`，`database` 填实际库名。同一个连接可以访问账号有权限的多个库。
+调用工具时，`connection` 填连接名（如 `dev` 或 `prod`），`database` 填实际库名。例如在 `mysql_tool` 中指定 `connection=dev`、`database=talkin_dev`。同一个连接可以访问账号有权限的多个库。
 
-升级旧配置时，将要使用的连接参数直接放到对应模式下，并将工具调用中的 `connection` 更新为模式名。
+旧配置中的 `read_only` 和 `read_write` 仍可作为连接名，省略 `mode` 时沿用原有模式。改用新连接名后，请同步更新工具调用中的 `connection`。
 
 实际配置文件已加入 `.gitignore`。可以通过环境变量 `MYSQL_MCP_CONFIG` 指定其他 YAML 文件。
 
