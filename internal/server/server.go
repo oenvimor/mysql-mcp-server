@@ -84,6 +84,9 @@ func New(source DataSource, logger *log.Logger) *mcp.Server {
 		tables, err := source.ListTables(ctx, args.Connection, args.Database)
 		if err != nil {
 			logger.Printf("tool=list_tables connection=%q database=%q duration=%s error=%q", args.Connection, args.Database, time.Since(started), err)
+			if errors.Is(err, dbstore.ErrWritePermission) {
+				return toolError("Cannot use read_write: write permissions for the requested database could not be confirmed. Check the MySQL account grants."), nil, nil
+			}
 			return toolError("Could not list tables. Check the database, connectivity, and account permissions."), nil, nil
 		}
 		encoded, err := json.MarshalIndent(map[string]any{"tables": tables, "table_count": len(tables)}, "", "  ")
@@ -106,6 +109,9 @@ func New(source DataSource, logger *log.Logger) *mcp.Server {
 		columns, err := source.DescribeTable(ctx, args.Connection, args.Database, args.Table)
 		if err != nil {
 			logger.Printf("tool=describe_table connection=%q database=%q table=%q duration=%s error=%q", args.Connection, args.Database, args.Table, time.Since(started), err)
+			if errors.Is(err, dbstore.ErrWritePermission) {
+				return toolError("Cannot use read_write: write permissions for the requested database could not be confirmed. Check the MySQL account grants."), nil, nil
+			}
 			return toolError("Could not describe table. Check the database, table name, connectivity, and account permissions."), nil, nil
 		}
 		encoded, err := json.MarshalIndent(map[string]any{
@@ -145,6 +151,9 @@ func New(source DataSource, logger *log.Logger) *mcp.Server {
 		queryHash := sha256.Sum256([]byte(args.SQL))
 		if err != nil {
 			logger.Printf("tool=query_database connection=%q database=%q sql_bytes=%d sql_sha256=%x limit=%d duration=%s error=%q", args.Connection, args.Database, len(args.SQL), queryHash[:8], limit, time.Since(started), err)
+			if errors.Is(err, dbstore.ErrWritePermission) {
+				return toolError("Cannot use read_write: write permissions for the requested database could not be confirmed. Check the MySQL account grants."), nil, nil
+			}
 			if time.Since(started) >= 55*time.Second {
 				return toolError("Database query did not complete before the connection deadline. Check the query plan, use indexed filters, and retry only with a lower-cost query."), nil, nil
 			}

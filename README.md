@@ -30,7 +30,9 @@ mkdir -p bin
 go build -o bin/mysql-mcp-server .
 ```
 
-在 Codex 的 MCP 配置中添加以下内容，并将示例路径替换为项目的绝对路径：
+打开用户主目录下的 `~/.codex/config.toml`。这是 Codex 的用户级配置文件，文件不存在时可以新建。如果只想在一个受信任的工作区中启用该工具，也可以编辑该工作区根目录下的 `.codex/config.toml`。
+
+在配置文件中添加以下内容。如果已有 `[mcp_servers.mysql]`，直接更新那一段。将两处项目路径替换为在项目根目录运行 `pwd` 得到的绝对路径。
 
 ```toml
 [mcp_servers.mysql]
@@ -38,7 +40,11 @@ command = "/absolute/path/to/mysql-mcp-server/bin/mysql-mcp-server"
 cwd = "/absolute/path/to/mysql-mcp-server"
 ```
 
-重启 Codex 后即可调用以下工具。
+`command` 指向刚编译的可执行文件。`cwd` 是服务的启动目录，服务默认从该目录读取 `internal/config/config.yaml`。
+
+保存后重启 Codex 或 IDE 扩展。已安装 Codex CLI 时，可以运行 `codex mcp list` 查看是否已注册 `mysql`。配置细节见 [Codex MCP 文档](https://learn.chatgpt.com/docs/extend/mcp?surface=cli#configure-with-configtoml)。
+
+服务启动后可调用以下工具。
 
 | 工具 | 用途 |
 | --- | --- |
@@ -52,7 +58,7 @@ cwd = "/absolute/path/to/mysql-mcp-server"
 ## 查询模式
 
 - `read_only` 会先校验 SQL，再开启 MySQL 只读事务执行。支持符合校验规则的单条 `SELECT` 或 `WITH ... SELECT`，会拒绝 SQL 注释、锁定读取和白名单之外的函数调用。可配合 MySQL 只读账号使用。
-- `read_write` 按 MySQL 账号已有的权限执行 SQL，账号需具备对应的写权限才能修改数据。
+- `read_write` 访问指定库前通过 `SHOW GRANTS` 检查当前账号对目标库的写权限。无法从直接授权确认写权限时，工具返回错误。MySQL 仍会检查具体 SQL 所需的权限。仅通过角色或库名通配符授权的账号，预检可能无法确认。
 
 `query_database` 根据配置选择执行模式。服务启动时会校验连接模式和参数。
 

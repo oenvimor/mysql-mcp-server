@@ -206,6 +206,12 @@ func (s *Store) schemaConn(ctx context.Context, connection, database string) (*s
 	if err != nil {
 		return nil, err
 	}
+	if db.mode == config.ReadWrite {
+		if err := checkWritePermission(ctx, conn, database); err != nil {
+			_ = conn.Close()
+			return nil, err
+		}
+	}
 	if _, err := conn.ExecContext(ctx, "USE "+quoteIdentifier(database)); err != nil {
 		_ = conn.Close()
 		return nil, err
