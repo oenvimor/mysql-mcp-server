@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -43,7 +42,7 @@ func Load() (Config, error) {
 	}
 
 	var fileConfig struct {
-		Databases map[Mode]map[string]Database `yaml:"databases"`
+		Databases map[Mode]Database `yaml:"databases"`
 	}
 	decoder := yaml.NewDecoder(bytes.NewReader(contents))
 	decoder.KnownFields(true)
@@ -52,23 +51,15 @@ func Load() (Config, error) {
 	}
 
 	cfg := Config{Databases: make(map[string]Database)}
-	for mode, connections := range fileConfig.Databases {
+	for mode, db := range fileConfig.Databases {
 		if mode != ReadOnly && mode != ReadWrite {
 			return Config{}, fmt.Errorf("unknown database mode %q: use read_only or read_write", mode)
 		}
-		for name, db := range connections {
-			if strings.TrimSpace(name) == "" {
-				return Config{}, fmt.Errorf("connection name must not be empty")
-			}
-			if _, exists := cfg.Databases[name]; exists {
-				return Config{}, fmt.Errorf("database connection %q is configured in both modes", name)
-			}
-			if db.Host == "" || db.Port <= 0 || db.User == "" || db.Password == "" {
-				return Config{}, fmt.Errorf("database configuration %q is incomplete", name)
-			}
-			db.Mode = mode
-			cfg.Databases[name] = db
+		if db.Host == "" || db.Port <= 0 || db.User == "" || db.Password == "" {
+			return Config{}, fmt.Errorf("database configuration %q is incomplete", mode)
 		}
+		db.Mode = mode
+		cfg.Databases[string(mode)] = db
 	}
 	if len(cfg.Databases) == 0 {
 		return Config{}, fmt.Errorf("configure at least one database connection")

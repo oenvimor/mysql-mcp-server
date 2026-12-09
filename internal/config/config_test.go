@@ -8,19 +8,19 @@ import (
 )
 
 func TestLoadConnectionModes(t *testing.T) {
-	const fields = ":\n      host: db.example.com\n      port: 3306\n      user: reader\n      password: example\n"
+	const fields = ":\n    host: db.example.com\n    port: 3306\n    user: reader\n    password: example\n"
 	for _, tc := range []struct {
 		name    string
 		groups  string
 		want    map[string]Mode
 		wantErr string
 	}{
-		{"both modes", "  read_only:\n    analytics" + fields + "    reporting" + fields + "  read_write:\n    development" + fields,
-			map[string]Mode{"analytics": ReadOnly, "reporting": ReadOnly, "development": ReadWrite}, ""},
-		{"one group", "  read_write:\n    development" + fields, map[string]Mode{"development": ReadWrite}, ""},
-		{"duplicate name", "  read_only:\n    analytics" + fields + "  read_write:\n    analytics" + fields, nil, "configured in both modes"},
-		{"invalid mode", "  readwrite:\n    analytics" + fields, nil, "unknown database mode"},
-		{"no connections", "  read_only: {}\n", nil, "configure at least one"},
+		{"both modes", "  read_only" + fields + "  read_write" + fields,
+			map[string]Mode{"read_only": ReadOnly, "read_write": ReadWrite}, ""},
+		{"one mode", "  read_write" + fields, map[string]Mode{"read_write": ReadWrite}, ""},
+		{"invalid mode", "  readwrite" + fields, nil, "unknown database mode"},
+		{"incomplete connection", "  read_only: {}\n", nil, "is incomplete"},
+		{"no connections", "  {}\n", nil, "configure at least one"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "config.yaml")
