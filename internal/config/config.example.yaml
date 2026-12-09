@@ -1,10 +1,12 @@
 databases:
-  test:
+  development:
+    mode: read_write
     host: test-db.example.com
     port: 3306
     user: test_user
     password: change_me
-  prod_readonly:
+  analytics:
+    mode: read_only
     host: readonly-db.example.com
     port: 3306
     user: readonly_user

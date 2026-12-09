@@ -8,9 +8,12 @@ import (
 )
 
 func New() (*log.Logger, func(), error) {
-	path := os.Getenv("TALKIN_MCP_LOG")
+	path := os.Getenv("MYSQL_MCP_LOG")
 	if path == "" {
-		path = filepath.Join("logs", "talkin-mysql-mcp-server.log")
+		path = os.Getenv("TALKIN_MCP_LOG")
+	}
+	if path == "" {
+		path = filepath.Join("logs", "mysql-mcp-server.log")
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, nil, err

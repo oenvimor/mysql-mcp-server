@@ -4,9 +4,21 @@
 
 ## 配置 MySQL 连接
 
-复制 `internal/config/config.example.yaml` 为 `internal/config/config.yaml`，填写 `test` 和 `prod_readonly` 两套连接的 `host`、`port`、`user` 和 `password`。这两个连接名是当前版本的固定配置项，可以指向同一个 MySQL 实例，也可以指向不同的实例。调用工具时通过 `database` 参数指定实际库名。
+复制 `internal/config/config.example.yaml` 为 `internal/config/config.yaml`，至少填写一个连接。连接名可自定义，调用工具时通过 `connection` 指定连接名，通过 `database` 指定实际库名。每个连接都必须填写 `host`、`port`、`user`、`password` 和 `mode`。
 
-实际配置文件已加入 `.gitignore`。可以通过环境变量 `TALKIN_MCP_CONFIG` 指定其他 YAML 文件。
+```yaml
+databases:
+  analytics:
+    mode: read_only
+    host: db.example.com
+    port: 3306
+    user: analytics_reader
+    password: change_me
+```
+
+升级旧配置时，可以保留现有连接名，并为每个连接补上 `mode: read_only` 或 `mode: read_write`。
+
+实际配置文件已加入 `.gitignore`。可以通过环境变量 `MYSQL_MCP_CONFIG` 指定其他 YAML 文件。
 
 ## 接入 Codex
 
@@ -36,12 +48,13 @@ cwd = "/absolute/path/to/mysql-mcp-server"
 
 `query_database` 默认最多返回 100 行，`limit` 可设为 1 到 500。结果还受约 64 KiB 的大小上限约束，触及上限时通过 `truncated` 标记截断。
 
-## 只读查询
+## 查询模式
 
-查询时可以设置 `read_only: true`。服务会先校验 SQL，再开启 MySQL 只读事务执行。此模式支持符合校验规则的单条 `SELECT` 或 `WITH ... SELECT`，会拒绝 SQL 注释、锁定读取和白名单之外的函数调用。
+- `read_only` 会先校验 SQL，再开启 MySQL 只读事务执行。支持符合校验规则的单条 `SELECT` 或 `WITH ... SELECT`，会拒绝 SQL 注释、锁定读取和白名单之外的函数调用。可配合 MySQL 只读账号使用。
+- `read_write` 按 MySQL 账号已有的权限执行 SQL，账号需具备对应的写权限才能修改数据。
 
-省略 `read_only` 或设为 `false` 时，SQL 执行权限由数据库账号决定。为 `prod_readonly` 配置 MySQL 侧只读账号，即可让该连接始终受账号权限约束。
+`query_database` 根据配置选择执行模式。缺少 `mode` 或填写其他值时，服务启动会报错。
 
 ## 日志
 
-stdout 用于 MCP 协议通信。日志写入 stderr 和 `logs/talkin-mysql-mcp-server.log`，可以通过 `TALKIN_MCP_LOG` 修改日志文件路径。查询日志只记录 SQL 长度和 SHA-256 前缀，不记录 SQL 原文。
+stdout 用于 MCP 协议通信。日志写入 stderr 和 `logs/mysql-mcp-server.log`，可以通过 `MYSQL_MCP_LOG` 修改日志文件路径。查询日志只记录 SQL 长度和 SHA-256 前缀，不记录 SQL 原文。

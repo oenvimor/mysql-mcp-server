@@ -3,10 +3,10 @@ package main
 import (
 	"context"
 
-	"talkin-mysql-mcp-server/internal/config"
-	"talkin-mysql-mcp-server/internal/database"
-	"talkin-mysql-mcp-server/internal/logging"
-	"talkin-mysql-mcp-server/internal/server"
+	"mysql-mcp-server/internal/config"
+	"mysql-mcp-server/internal/database"
+	"mysql-mcp-server/internal/logging"
+	"mysql-mcp-server/internal/server"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )

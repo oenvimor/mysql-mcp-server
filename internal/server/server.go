@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	dbstore "mysql-mcp-server/internal/database"
 )
 
 const (
@@ -22,29 +23,28 @@ type DataSource interface {
 	ListDatabases(ctx context.Context, connection string) ([]string, error)
 	ListTables(ctx context.Context, connection, database string) ([]map[string]any, error)
 	DescribeTable(ctx context.Context, connection, database, table string) ([]map[string]any, error)
-	Query(ctx context.Context, connection, database, query string, limit, maxBytes int, readOnly bool) ([]map[string]any, bool, error)
+	Query(ctx context.Context, connection, database, query string, limit, maxBytes int) ([]map[string]any, bool, error)
 }
 
 type queryArgs struct {
-	ReadOnly   bool   `json:"read_only,omitempty" jsonschema:"set true for a single side-effect-free SELECT or WITH SELECT; read-only mode rejects unsupported SQL"`
-	Connection string `json:"connection" jsonschema:"connection target: test or prod_readonly"`
+	Connection string `json:"connection" jsonschema:"connection name from databases in the server configuration"`
 	Database   string `json:"database" jsonschema:"MySQL database/schema to use, from list_databases"`
 	SQL        string `json:"sql" jsonschema:"SQL statement to execute"`
 	Limit      *int   `json:"limit,omitempty" jsonschema:"maximum rows to return; defaults to 100, maximum 500"`
 }
 
 type listDatabasesArgs struct {
-	Connection string `json:"connection" jsonschema:"connection target: test or prod_readonly"`
+	Connection string `json:"connection" jsonschema:"connection name from databases in the server configuration"`
 }
 
 type describeTableArgs struct {
-	Connection string `json:"connection" jsonschema:"connection target: test or prod_readonly"`
+	Connection string `json:"connection" jsonschema:"connection name from databases in the server configuration"`
 	Database   string `json:"database" jsonschema:"MySQL database/schema name"`
 	Table      string `json:"table" jsonschema:"table name to describe"`
 }
 
 type listTablesArgs struct {
-	Connection string `json:"connection" jsonschema:"connection target: test or prod_readonly"`
+	Connection string `json:"connection" jsonschema:"connection name from databases in the server configuration"`
 	Database   string `json:"database" jsonschema:"MySQL database/schema name"`
 }
 
@@ -52,10 +52,10 @@ func New(source DataSource, logger *log.Logger) *mcp.Server {
 	if logger == nil {
 		logger = log.Default()
 	}
-	s := mcp.NewServer(&mcp.Implementation{Name: "talkin-mysql-mcp-server", Version: "1.0.0"}, nil)
+	s := mcp.NewServer(&mcp.Implementation{Name: "mysql-mcp-server", Version: "1.0.0"}, nil)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "list_databases",
-		Description: "列出指定连接账号可访问的 MySQL 数据库。connection 填 test 或 prod_readonly。",
+		Description: "列出指定连接账号可访问的 MySQL 数据库。connection 填配置文件中的连接名。",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args listDatabasesArgs) (*mcp.CallToolResult, any, error) {
 		started := time.Now()
@@ -74,7 +74,7 @@ func New(source DataSource, logger *log.Logger) *mcp.Server {
 	})
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "list_tables",
-		Description: "列出指定 MySQL 数据库中的表和视图名称、类型及表注释。connection 填 test 或 prod_readonly，database 填实际数据库名。",
+		Description: "列出指定 MySQL 数据库中的表和视图名称、类型及表注释。connection 填配置文件中的连接名，database 填实际数据库名。",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args listTablesArgs) (*mcp.CallToolResult, any, error) {
 		started := time.Now()
@@ -96,7 +96,7 @@ func New(source DataSource, logger *log.Logger) *mcp.Server {
 	})
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "describe_table",
-		Description: "查看指定 MySQL 表的字段结构，包括字段类型、是否可空、键、默认值、额外属性和字段注释。connection 填 test 或 prod_readonly，database 填实际数据库名。",
+		Description: "查看指定 MySQL 表的字段结构，包括字段类型、是否可空、键、默认值、额外属性和字段注释。connection 填配置文件中的连接名，database 填实际数据库名。",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args describeTableArgs) (*mcp.CallToolResult, any, error) {
 		started := time.Now()
@@ -122,7 +122,7 @@ func New(source DataSource, logger *log.Logger) *mcp.Server {
 	})
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "query_database",
-		Description: "在指定连接的 MySQL 数据库上执行 SQL。先用 list_databases 查询可访问的数据库；connection 填 test 或 prod_readonly，database 填实际数据库名。默认最多返回 100 行，可用 limit 指定 1 到 500 行；结果还受约 64 KiB 大小上限约束，超出时会标记 truncated。只读 SELECT 请设置 read_only=true。测试连接可读写，线上连接的权限由数据库账号控制。",
+		Description: "在指定连接的 MySQL 数据库上执行 SQL。先用 list_databases 查询可访问的数据库；connection 填配置文件中的连接名，database 填实际数据库名。默认最多返回 100 行，可用 limit 指定 1 到 500 行；结果还受约 64 KiB 大小上限约束，超出时会标记 truncated。执行模式由连接配置中的 mode 决定，支持 read_only 和 read_write。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args queryArgs) (*mcp.CallToolResult, any, error) {
 		started := time.Now()
 		if strings.TrimSpace(args.SQL) == "" {
@@ -138,12 +138,10 @@ func New(source DataSource, logger *log.Logger) *mcp.Server {
 			}
 			limit = *args.Limit
 		}
-		if args.ReadOnly {
-			if err := readOnlySQL(args.SQL); err != nil {
-				return toolError("Read-only SQL rejected: " + err.Error() + ". Rewrite as a supported SELECT or request approval for unsupported SQL."), nil, nil
-			}
+		rows, truncated, err := source.Query(ctx, args.Connection, args.Database, args.SQL, limit, queryRowsMaxBytes)
+		if errors.Is(err, dbstore.ErrReadOnlySQL) {
+			return toolError(err.Error() + ". Rewrite as a supported SELECT."), nil, nil
 		}
-		rows, truncated, err := source.Query(ctx, args.Connection, args.Database, args.SQL, limit, queryRowsMaxBytes, args.ReadOnly)
 		queryHash := sha256.Sum256([]byte(args.SQL))
 		if err != nil {
 			logger.Printf("tool=query_database connection=%q database=%q sql_bytes=%d sql_sha256=%x limit=%d duration=%s error=%q", args.Connection, args.Database, len(args.SQL), queryHash[:8], limit, time.Since(started), err)

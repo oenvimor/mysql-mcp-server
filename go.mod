@@ -1,4 +1,4 @@
-module talkin-mysql-mcp-server
+module mysql-mcp-server
 
 go 1.25.0
 

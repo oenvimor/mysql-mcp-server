@@ -4,22 +4,33 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/go-sql-driver/mysql"
-	"talkin-mysql-mcp-server/internal/config"
+	"mysql-mcp-server/internal/config"
 )
 
+var ErrReadOnlySQL = errors.New("read-only SQL rejected")
+
+type databaseConnection struct {
+	db   *sql.DB
+	mode config.Mode
+}
+
 type Store struct {
-	databases map[string]*sql.DB
+	databases map[string]databaseConnection
 }
 
 func Open(cfg config.Config) (*Store, error) {
-	store := &Store{databases: make(map[string]*sql.DB, len(cfg.Databases))}
-	for _, name := range []string{"test", "prod_readonly"} {
-		settings := cfg.Databases[name]
+	store := &Store{databases: make(map[string]databaseConnection, len(cfg.Databases))}
+	for name, settings := range cfg.Databases {
+		if settings.Mode != config.ReadOnly && settings.Mode != config.ReadWrite {
+			_ = store.Close()
+			return nil, fmt.Errorf("connection %q must specify mode read_only or read_write", name)
+		}
 		driverConfig := mysql.NewConfig()
 		driverConfig.User = settings.User
 		driverConfig.Passwd = settings.Password
@@ -38,7 +49,7 @@ func Open(cfg config.Config) (*Store, error) {
 		db.SetMaxOpenConns(5)
 		db.SetMaxIdleConns(2)
 		db.SetConnMaxLifetime(5 * time.Minute)
-		store.databases[name] = db
+		store.databases[name] = databaseConnection{db: db, mode: settings.Mode}
 	}
 	return store, nil
 }
@@ -46,7 +57,7 @@ func Open(cfg config.Config) (*Store, error) {
 func (s *Store) Close() error {
 	var firstErr error
 	for _, db := range s.databases {
-		if err := db.Close(); err != nil && firstErr == nil {
+		if err := db.db.Close(); err != nil && firstErr == nil {
 			firstErr = err
 		}
 	}
@@ -56,9 +67,9 @@ func (s *Store) Close() error {
 func (s *Store) ListDatabases(ctx context.Context, name string) ([]string, error) {
 	db, ok := s.databases[name]
 	if !ok {
-		return nil, fmt.Errorf("connection must be test or prod_readonly")
+		return nil, fmt.Errorf("unknown connection %q", name)
 	}
-	rows, err := db.QueryContext(ctx, "SHOW DATABASES")
+	rows, err := db.db.QueryContext(ctx, "SHOW DATABASES")
 	if err != nil {
 		return nil, err
 	}
@@ -96,7 +107,17 @@ func (s *Store) ListTables(ctx context.Context, connection, database string) ([]
 	return scanRows(rows)
 }
 
-func (s *Store) Query(ctx context.Context, connection, database, query string, limit, maxBytes int, readOnly bool) ([]map[string]any, bool, error) {
+func (s *Store) Query(ctx context.Context, connection, database, query string, limit, maxBytes int) ([]map[string]any, bool, error) {
+	target, ok := s.databases[connection]
+	if !ok {
+		return nil, false, fmt.Errorf("unknown connection %q", connection)
+	}
+	readOnly := target.mode == config.ReadOnly
+	if readOnly {
+		if err := readOnlySQL(query); err != nil {
+			return nil, false, fmt.Errorf("%w: %v", ErrReadOnlySQL, err)
+		}
+	}
 	conn, err := s.schemaConn(ctx, connection, database)
 	if err != nil {
 		return nil, false, err
@@ -179,9 +200,9 @@ func (s *Store) schemaConn(ctx context.Context, connection, database string) (*s
 	}
 	db, ok := s.databases[connection]
 	if !ok {
-		return nil, fmt.Errorf("connection must be test or prod_readonly")
+		return nil, fmt.Errorf("unknown connection %q", connection)
 	}
-	conn, err := db.Conn(ctx)
+	conn, err := db.db.Conn(ctx)
 	if err != nil {
 		return nil, err
 	}
