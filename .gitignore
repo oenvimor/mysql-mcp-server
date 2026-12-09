@@ -32,3 +32,8 @@ go.work.sum
 # Editor/IDE
 # .idea/
 # .vscode/
+
+# Local configuration and generated files
+/internal/config/config.yaml
+/bin/
+/logs/
