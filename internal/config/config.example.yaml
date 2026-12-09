@@ -1,13 +1,18 @@
 databases:
-  development:
-    mode: read_write
-    host: test-db.example.com
-    port: 3306
-    user: test_user
-    password: change_me
-  analytics:
-    mode: read_only
-    host: readonly-db.example.com
-    port: 3306
-    user: readonly_user
-    password: change_me
+  read_only:
+    analytics:
+      host: analytics-db.example.com
+      port: 3306
+      user: analytics_reader
+      password: change_me
+    reporting:
+      host: reporting-db.example.com
+      port: 3306
+      user: reporting_reader
+      password: change_me
+  read_write:
+    development:
+      host: dev-db.example.com
+      port: 3306
+      user: dev_user
+      password: change_me

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -17,7 +18,7 @@ const (
 )
 
 type Database struct {
-	Mode     Mode   `yaml:"mode"`
+	Mode     Mode   `yaml:"-"`
 	Host     string `yaml:"host"`
 	Port     int    `yaml:"port"`
 	User     string `yaml:"user"`
@@ -25,7 +26,7 @@ type Database struct {
 }
 
 type Config struct {
-	Databases map[string]Database `yaml:"databases"`
+	Databases map[string]Database
 }
 
 func Load() (Config, error) {
@@ -41,23 +42,36 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("read config %s: %w", path, err)
 	}
 
-	var cfg Config
-	if err := yaml.Unmarshal(contents, &cfg); err != nil {
+	var fileConfig struct {
+		Databases map[Mode]map[string]Database `yaml:"databases"`
+	}
+	decoder := yaml.NewDecoder(bytes.NewReader(contents))
+	decoder.KnownFields(true)
+	if err := decoder.Decode(&fileConfig); err != nil {
 		return Config{}, fmt.Errorf("parse config %s: %w", path, err)
+	}
+
+	cfg := Config{Databases: make(map[string]Database)}
+	for mode, connections := range fileConfig.Databases {
+		if mode != ReadOnly && mode != ReadWrite {
+			return Config{}, fmt.Errorf("unknown database mode %q: use read_only or read_write", mode)
+		}
+		for name, db := range connections {
+			if strings.TrimSpace(name) == "" {
+				return Config{}, fmt.Errorf("connection name must not be empty")
+			}
+			if _, exists := cfg.Databases[name]; exists {
+				return Config{}, fmt.Errorf("database connection %q is configured in both modes", name)
+			}
+			if db.Host == "" || db.Port <= 0 || db.User == "" || db.Password == "" {
+				return Config{}, fmt.Errorf("database configuration %q is incomplete", name)
+			}
+			db.Mode = mode
+			cfg.Databases[name] = db
+		}
 	}
 	if len(cfg.Databases) == 0 {
 		return Config{}, fmt.Errorf("configure at least one database connection")
-	}
-	for name, db := range cfg.Databases {
-		if strings.TrimSpace(name) == "" {
-			return Config{}, fmt.Errorf("connection name must not be empty")
-		}
-		if db.Mode != ReadOnly && db.Mode != ReadWrite {
-			return Config{}, fmt.Errorf("database configuration %q must specify mode read_only or read_write", name)
-		}
-		if db.Host == "" || db.Port <= 0 || db.User == "" || db.Password == "" {
-			return Config{}, fmt.Errorf("database configuration %q is incomplete", name)
-		}
 	}
 	return cfg, nil
 }
